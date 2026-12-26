@@ -1,0 +1,46 @@
+plugins { id 'com.android.application' }
+
+def v = new Properties()
+rootProject.file('version.properties').withInputStream { v.load(it) }
+def keystorePath = System.getenv('KEYSTORE_FILE')
+
+android {
+    namespace 'com.cardozotv.app'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.cardozotv.app'
+        minSdk 23
+        targetSdk 34
+        versionCode v.getProperty('versionCode').trim() as int
+        versionName v.getProperty('versionName').trim()
+    }
+    buildFeatures { buildConfig true }
+    signingConfigs {
+        release {
+            if (keystorePath) {
+                storeFile file(keystorePath)
+                storePassword System.getenv('KEYSTORE_PASSWORD')
+                keyAlias 'cardozotv'
+                keyPassword System.getenv('KEYSTORE_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        encoding 'UTF-8'
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint { checkReleaseBuilds false }
+}
+
+dependencies {
+    implementation 'androidx.media3:media3-exoplayer:1.4.1'
+    implementation 'androidx.media3:media3-exoplayer-hls:1.4.1'
+    implementation 'androidx.media3:media3-ui:1.4.1'
+}
