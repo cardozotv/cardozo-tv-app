@@ -22,6 +22,7 @@ final class Images {
     private static final ExecutorService pool = Executors.newFixedThreadPool(4);
     private static File dir;
     private static LruCache<String, Bitmap> memory;
+    static volatile String lastError;
 
     static void init(Context c) {
         dir = new File(c.getCacheDir(), "img");
@@ -75,9 +76,13 @@ final class Images {
             o.inJustDecodeBounds = false;
             o.inSampleSize = sample;
             Bitmap b = BitmapFactory.decodeFile(f.getPath(), o);
-            if (b == null) f.delete();
+            if (b == null) {
+                f.delete();
+                lastError = "el archivo no es una imagen compatible";
+            }
             return b;
         } catch (Exception e) {
+            lastError = e.getMessage();
             return null;
         } catch (OutOfMemoryError e) {
             memory.evictAll();

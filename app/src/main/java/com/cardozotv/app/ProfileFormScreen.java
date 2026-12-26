@@ -153,7 +153,18 @@ final class ProfileFormScreen extends Screen {
         });
     }
 
-    @Override void show(boolean returning) { name.requestFocus(); }
+    @Override void show(boolean returning) {
+        name.requestFocus();
+        Bg.main.postDelayed(new Runnable() {
+            public void run() {
+                if (!alive) return;
+                if (Repo.avatars.isEmpty()) message.setText("No hay avatares cargados en Supabase");
+                else if (preview.getDrawable() == null && Images.lastError != null) {
+                    message.setText("No se pudo cargar el avatar: " + Images.lastError);
+                }
+            }
+        }, 6000);
+    }
 
     private void paintPin() {
         for (int i = 0; i < 4; i++) {

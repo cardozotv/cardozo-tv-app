@@ -1,8 +1,5 @@
 package com.cardozotv.app;
 
-import android.animation.ObjectAnimator;
-import android.animation.PropertyValuesHolder;
-import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -19,7 +16,20 @@ final class SplashScreen extends Screen {
     private final Ring ring;
     private final TextView percent, error;
     private final Ui.Button retry;
-    private final ObjectAnimator zoom;
+    private final ImageView logo;
+    private long zoomStart;
+
+    /** Zoom del logo cuadro a cuadro: funciona aunque el televisor tenga las animaciones apagadas. */
+    private final Runnable zoom = new Runnable() {
+        public void run() {
+            if (!alive) return;
+            double turn = (System.currentTimeMillis() - zoomStart) / 2000.0 * 2 * Math.PI;
+            float scale = 1f - 0.10f * (float) Math.cos(turn);
+            logo.setScaleX(scale);
+            logo.setScaleY(scale);
+            Bg.main.postDelayed(this, 16);
+        }
+    };
     private float shown = 1, target = 5;
     private long startedAt;
     private Runnable next;
@@ -28,8 +38,8 @@ final class SplashScreen extends Screen {
     private final Runnable tick = new Runnable() {
         public void run() {
             if (!alive || failed || done) return;
-            // Avanza según la carga real, en no menos de 3 segundos.
-            float byTime = (System.currentTimeMillis() - startedAt) / 30f;
+            // Avanza según la carga real, en no menos de 4 segundos.
+            float byTime = (System.currentTimeMillis() - startedAt) / 40f;
             float limit = Math.min(target, byTime);
             if (shown < limit) shown = Math.min(limit, shown + 2.5f);
             percent.setText((int) shown + "%");
@@ -45,16 +55,14 @@ final class SplashScreen extends Screen {
 
     SplashScreen(MainActivity act) {
         super(act);
-        ImageView logo = new ImageView(act);
+        logo = new ImageView(act);
         logo.setImageResource(R.drawable.logo);
         Ui.place(root, logo, 683, 500, 554, 80);
-        zoom = ObjectAnimator.ofPropertyValuesHolder(logo,
-                PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.08f),
-                PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.08f));
-        zoom.setDuration(1000);
-        zoom.setRepeatCount(ValueAnimator.INFINITE);
-        zoom.setRepeatMode(ValueAnimator.REVERSE);
-        zoom.start();
+        TextView version = Ui.text(act, "Versión " + BuildConfig.VERSION_NAME, 18, Ui.GRAY, Ui.REGULAR);
+        version.setGravity(Gravity.RIGHT);
+        Ui.place(root, version, 1492, 1020, 380, -2);
+        zoomStart = System.currentTimeMillis();
+        zoom.run();
         ring = Ui.place(root, new Ring(act), 920, 830, 80, 80);
         percent = Ui.text(act, "1%", 17, Ui.WHITE, Ui.MEDIUM);
         percent.setGravity(Gravity.CENTER);
@@ -75,7 +83,7 @@ final class SplashScreen extends Screen {
 
     @Override void destroy() {
         super.destroy();
-        zoom.cancel();
+        Bg.main.removeCallbacks(zoom);
         Bg.main.removeCallbacks(tick);
     }
 
