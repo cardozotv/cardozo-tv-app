@@ -92,7 +92,7 @@ final class Images {
 
     private static void download(String url, File target) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-        File tmp = File.createTempFile("dl", null, dir);
+        File tmp = File.createTempFile("img", null, dir);
         try {
             c.setConnectTimeout(10000);
             c.setReadTimeout(15000);
