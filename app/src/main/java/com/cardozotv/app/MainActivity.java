@@ -21,6 +21,7 @@ public class MainActivity extends Activity {
     private Screensaver saver;
     private int swallowKey = -1;
     private int focusabilityBeforeOverlay;
+    private Runnable finishTransition;
 
     private final Runnable idle = new Runnable() {
         public void run() {
@@ -53,38 +54,111 @@ public class MainActivity extends Activity {
     Screen top() { return stack.isEmpty() ? null : stack.get(stack.size() - 1); }
 
     void push(Screen s) {
-        Screen old = top();
+        endTransition();
+        final Screen old = top();
+        final int focusability = old == null ? 0 : old.root.getDescendantFocusability();
         if (old != null) old.savedFocus = old.root.findFocus();
         stack.add(s);
         root.addView(s.root, new FrameLayout.LayoutParams(-1, -1));
-        if (old != null) old.root.setVisibility(View.GONE);
-        if (saver != null) saver.bringToFront();
+        if (old != null) block(old);
         s.show(false);
+        final Runnable hideOld = new Runnable() {
+            public void run() {
+                if (old == null) return;
+                old.root.setVisibility(View.GONE);
+                old.root.setDescendantFocusability(focusability);
+            }
+        };
+        if (s instanceof PlayerScreen) {
+            // El video no admite fundidos: se desvanece una cortina negra por encima.
+            final View cover = new View(this);
+            cover.setBackgroundColor(Ui.BLACK);
+            root.addView(cover, new FrameLayout.LayoutParams(-1, -1));
+            hideOld.run();
+            transition(cover, false, new Runnable() {
+                public void run() { root.removeView(cover); }
+            });
+        } else {
+            transition(s.root, true, hideOld);
+        }
+        if (saver != null) saver.bringToFront();
     }
 
     void pop() {
         if (stack.size() < 2) return;
-        remove(stack.remove(stack.size() - 1));
+        endTransition();
+        final Screen old = stack.remove(stack.size() - 1);
         Screen s = top();
         s.root.setVisibility(View.VISIBLE);
+        block(old);
         if (s.savedFocus != null) s.savedFocus.requestFocus();
         s.show(true);
+        boolean video = old instanceof PlayerScreen;
+        old.destroy();
+        Runnable remove = new Runnable() {
+            public void run() { root.removeView(old.root); }
+        };
+        if (video) {
+            // El video no se puede desvanecer: se quita y aparece la pantalla anterior.
+            remove.run();
+            transition(s.root, true, null);
+        } else {
+            transition(old.root, false, remove);
+        }
     }
 
     /** Reemplaza todo por una pantalla nueva. */
     void reset(Screen s) {
         hideOverlay();
-        List<Screen> old = new ArrayList<>(stack);
+        endTransition();
+        final List<Screen> old = new ArrayList<>(stack);
         stack.clear();
         stack.add(s);
+        for (Screen o : old) block(o);
         root.addView(s.root, new FrameLayout.LayoutParams(-1, -1));
-        for (Screen o : old) remove(o);
         s.show(false);
+        for (Screen o : old) o.destroy();
+        transition(s.root, true, new Runnable() {
+            public void run() {
+                for (Screen o : old) root.removeView(o.root);
+            }
+        });
+        if (saver != null) saver.bringToFront();
     }
 
-    private void remove(Screen s) {
-        s.destroy();
-        root.removeView(s.root);
+    /** La pantalla que se va ya no puede recibir el foco. */
+    private void block(Screen s) {
+        s.root.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        s.root.clearFocus();
+    }
+
+    private void transition(final View v, final boolean entering, final Runnable after) {
+        final Runnable finish = new Runnable() {
+            public void run() {
+                finishTransition = null;
+                Anim.cancel(v);
+                v.setLayerType(View.LAYER_TYPE_NONE, null);
+                v.setAlpha(1);
+                v.setScaleX(1);
+                v.setScaleY(1);
+                if (after != null) after.run();
+            }
+        };
+        finishTransition = finish;
+        v.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        if (entering) {
+            v.setAlpha(0);
+            v.setScaleX(1.04f);
+            v.setScaleY(1.04f);
+            Anim.to(v, 0, 0, 1, 1, 350, finish);
+        } else {
+            Anim.to(v, 0, 0, 1.04f, 0, 300, finish);
+        }
+    }
+
+    /** Termina en el acto la transición anterior si todavía no había terminado. */
+    private void endTransition() {
+        if (finishTransition != null) finishTransition.run();
     }
 
     void showOverlay(View v, Runnable onBack) {
@@ -102,6 +176,7 @@ public class MainActivity extends Activity {
             s.root.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         }
         root.addView(v, new FrameLayout.LayoutParams(-1, -1));
+        if (!replacing) Anim.in(v, 0, 0, 1, 180);
         if (saver != null) saver.bringToFront();
     }
 

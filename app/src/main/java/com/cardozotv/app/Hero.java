@@ -86,6 +86,15 @@ final class Hero extends FrameLayout {
     private Models.Title at(int i) { return items.get((i % items.size() + items.size()) % items.size()); }
 
     private void show(int i) {
+        // Desliza las tres imágenes en el sentido del cambio.
+        int direction = !isShown() || items.size() < 2 ? 0 : i > index ? 1 : -1;
+        if (direction != 0) {
+            for (ImageView image : new ImageView[]{left, center, right}) {
+                View frame = (View) image.getParent();
+                frame.setTranslationX(direction * Ui.u(1340));
+                Anim.to(frame, 0, 0, 1, 1, 420, null);
+            }
+        }
         index = (i % items.size() + items.size()) % items.size();
         Images.into(left, at(index - 1).bannerImage(), Ui.u(1280));
         Images.into(center, at(index).bannerImage(), Ui.u(1280));

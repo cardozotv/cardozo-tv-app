@@ -37,6 +37,10 @@ final class Rails extends FrameLayout {
     private final float restTop, focusTop;
     private List<Row> rows = new ArrayList<>();
     private int selected;
+    private static final int TIME = 240;
+    private float lastTop;
+    private int lastFirst;
+    private final Map<Integer, Integer> lastCols = new HashMap<>();
     private boolean pressed, longDone;
     private final Map<String, View> views = new HashMap<>();
 
@@ -70,8 +74,10 @@ final class Rails extends FrameLayout {
             if (col != null) r.col = Math.min(col, r.items.size() - 1);
             if (r.title.equals(current)) selected = i;
         }
+        for (View v : views.values()) Anim.cancel(v);
         removeAllViews();
         views.clear();
+        lastCols.clear();
         setFocusable(!rows.isEmpty());
         render(false);
     }
@@ -90,14 +96,18 @@ final class Rails extends FrameLayout {
             float y = top + (i - first) * ROW;
             if (y > 1080) break;
             Row row = rows.get(i);
+            // Dónde estaba la fila antes, para que lo nuevo entre deslizándose.
+            float oldY = lastTop + (i - lastFirst) * ROW;
+            int oldCol = lastCols.containsKey(i) ? lastCols.get(i) : row.col;
             if (row.title.length() > 0) {
                 String key = "t" + i;
                 View t = views.get(key);
                 if (t == null) {
                     TextView text = Ui.text(getContext(), row.title, 21, Ui.WHITE, Ui.SEMIBOLD);
                     t = Ui.place(this, text, 0, 0, 900, 34);
+                    start(t, LEFT, animate ? oldY : y, animate);
                 }
-                move(t, LEFT, y, views.containsKey(key) && animate);
+                move(t, LEFT, y, 1, animate);
                 keep.put(key, t);
             }
             int from = Math.max(0, row.col - 1);
@@ -105,28 +115,62 @@ final class Rails extends FrameLayout {
             for (int j = from; j < to; j++) {
                 String key = i + ":" + j;
                 View v = views.get(key);
-                if (v == null) v = Ui.place(this, new Card(getContext(), row.items.get(j)), 0, 0, Card.W, 200);
-                move(v, LEFT + (j - row.col) * STEP, y + 34, views.containsKey(key) && animate);
-                ((Card) v).focus(focused && i == selected && j == row.col);
+                if (v == null) {
+                    v = Ui.place(this, new Card(getContext(), row.items.get(j)), 0, 0, Card.W, 200);
+                    v.setPivotX(Ui.u(Card.W / 2f));
+                    v.setPivotY(Ui.u(Card.H / 2f));
+                    start(v, LEFT + (j - (animate ? oldCol : row.col)) * STEP, (animate ? oldY : y) + 34, animate);
+                }
+                boolean on = focused && i == selected && j == row.col;
+                move(v, LEFT + (j - row.col) * STEP, y + 34, on ? 1.07f : 1, animate);
+                ((Card) v).focus(on);
+                if (on) v.bringToFront();
                 keep.put(key, v);
             }
+            lastCols.put(i, row.col);
         }
         for (Map.Entry<String, View> e : views.entrySet()) {
-            if (!keep.containsKey(e.getKey())) removeView(e.getValue());
+            if (!keep.containsKey(e.getKey())) leave(e.getKey(), e.getValue(), top, first, animate);
         }
         views.clear();
         views.putAll(keep);
+        lastTop = top;
+        lastFirst = first;
     }
 
-    private void move(View v, float x, float y, boolean animate) {
-        v.animate().cancel();
-        float tx = Ui.u(x), ty = Ui.u(y);
+    private void start(View v, float x, float y, boolean animate) {
+        v.setTranslationX(Ui.u(x));
+        v.setTranslationY(Ui.u(y));
+        v.setAlpha(animate ? 0 : 1);
+    }
+
+    private void move(View v, float x, float y, float scale, boolean animate) {
         if (animate) {
-            v.animate().translationX(tx).translationY(ty).setDuration(150).start();
+            Anim.to(v, Ui.u(x), Ui.u(y), scale, 1, TIME, null);
         } else {
-            v.setTranslationX(tx);
-            v.setTranslationY(ty);
+            Anim.cancel(v);
+            v.setTranslationX(Ui.u(x));
+            v.setTranslationY(Ui.u(y));
+            v.setScaleX(scale);
+            v.setScaleY(scale);
+            v.setAlpha(1);
         }
+    }
+
+    /** Lo que sale de la pantalla se desliza y se desvanece. */
+    private void leave(String key, final View v, float top, int first, boolean animate) {
+        if (!animate) {
+            removeView(v);
+            return;
+        }
+        boolean title = key.startsWith("t");
+        int colon = key.indexOf(':');
+        int i = Integer.parseInt(title ? key.substring(1) : key.substring(0, colon));
+        float y = top + (i - first) * ROW + (title ? 0 : 34);
+        float x = title ? LEFT : LEFT + (Integer.parseInt(key.substring(colon + 1)) - rows.get(i).col) * STEP;
+        Anim.to(v, Ui.u(x), Ui.u(y), 1, 0, TIME, new Runnable() {
+            public void run() { removeView(v); }
+        });
     }
 
     @Override protected void onFocusChanged(boolean focused, int direction, Rect rect) {

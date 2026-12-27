@@ -82,6 +82,7 @@ final class PlayerScreen extends Screen {
         shade.setBackgroundColor(0x66000000);
         controls.addView(shade, new FrameLayout.LayoutParams(-1, -1));
         center = new Ui.Button(act, "", R.drawable.ic_play, 20, 48, Ui.BLUE);
+        center.alwaysOn = true;
         center.setActive(true);
         Ui.place(controls, center, 910, 490, 100, 100);
         titleText = Ui.text(act, t.title, 32, Ui.WHITE, Ui.BOLD);

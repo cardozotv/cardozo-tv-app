@@ -104,7 +104,7 @@ final class SearchPane extends FrameLayout {
         field.setGravity(Gravity.CENTER_VERTICAL);
         field.setSingleLine(true);
         Ui.place(this, field, 752, 18, 1040, 64);
-        Ui.place(this, grid, 688, 117, 1140, 800);
+        Ui.place(this, grid, 668, 105, 1180, 812);
         empty = Ui.text(act, "No encontramos nada con esa búsqueda", 24, Ui.SOFT, Ui.REGULAR);
         empty.setGravity(Gravity.CENTER);
         Ui.place(this, empty, 688, 200, 1124, -2);

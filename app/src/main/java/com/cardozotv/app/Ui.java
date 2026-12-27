@@ -100,6 +100,8 @@ final class Ui {
         final TextView label;
         private final int idle;
         private boolean selectedLook;
+        /** Se ve siempre como enfocado (botón central del reproductor). */
+        boolean alwaysOn;
 
         Button(Context c, String text, int iconRes, float textSize, float iconSize, int idleColor) {
             super(c);
@@ -125,7 +127,7 @@ final class Ui {
 
         void setIcon(int res) { if (image != null) image.setImageResource(res); }
 
-        /** Pestaña activa: se ve naranja aunque no tenga el foco. */
+        /** Pestaña activa: sin foco queda marcada con un borde naranja. */
         void setActive(boolean active) {
             selectedLook = active;
             paint();
@@ -137,8 +139,8 @@ final class Ui {
         }
 
         private void paint() {
-            boolean on = isFocused() || selectedLook;
-            setBackground(box(on ? ORANGE : idle, 100, 0, 0));
+            boolean on = isFocused() || alwaysOn;
+            setBackground(box(on ? ORANGE : idle, 100, ORANGE, !on && selectedLook ? 5 : 0));
             label.setTextColor(on ? BLACK : WHITE);
             if (image != null) image.setImageTintList(ColorStateList.valueOf(on ? BLACK : WHITE));
         }

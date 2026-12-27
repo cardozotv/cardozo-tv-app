@@ -57,7 +57,12 @@ final class Images {
                 if (b == null) return;
                 memory.put(key, b);
                 Bg.main.post(new Runnable() {
-                    public void run() { if (key.equals(v.getTag())) v.setImageBitmap(b); }
+                    public void run() {
+                        if (!key.equals(v.getTag())) return;
+                        v.setImageBitmap(b);
+                        v.setAlpha(0f);
+                        Anim.to(v, 0, 0, 1, 1, 250, null);
+                    }
                 });
             }
         });

@@ -111,6 +111,7 @@ final class HomeScreen extends Screen {
     }
 
     private void select(int which, long genre) {
+        if (content.getChildCount() > 0) Anim.in(content, Ui.u(which > tab ? 90 : -90), 0, 1, 300);
         tab = which;
         for (int i = 0; i < 5; i++) tabs[i].setActive(i == tab);
         content.removeAllViews();
@@ -155,7 +156,7 @@ final class HomeScreen extends Screen {
 
             public void focusChanged(boolean focused) {
                 if (hero != null) {
-                    hero.animate().translationY(focused ? -Ui.u(800) : 0).setDuration(200).start();
+                    Anim.to(hero, 0, focused ? -Ui.u(800) : 0, 1, 1, 260, null);
                 }
             }
         });

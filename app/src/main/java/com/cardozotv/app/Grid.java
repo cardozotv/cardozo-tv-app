@@ -22,6 +22,7 @@ final class Grid extends FrameLayout {
     private List<Models.Title> items = new ArrayList<>();
     private int index;
     private boolean pressed;
+    private int shownRow;
 
     Grid(Context c, Listener listener) {
         super(c);
@@ -33,6 +34,7 @@ final class Grid extends FrameLayout {
     void set(List<Models.Title> titles) {
         items = titles;
         index = 0;
+        shownRow = 0;
         setFocusable(!items.isEmpty());
         render();
     }
@@ -42,9 +44,19 @@ final class Grid extends FrameLayout {
         int firstRow = Math.max(0, index / COLS - 2);
         for (int i = firstRow * COLS; i < items.size() && i < (firstRow + 6) * COLS; i++) {
             Card card = new Card(getContext(), Card.Item.of(items.get(i)));
-            card.focus(isFocused() && i == index);
-            Ui.place(this, card, (i % COLS) * 289.5f, (i / COLS - firstRow) * 178, Card.W, Card.H);
+            boolean on = isFocused() && i == index;
+            card.focus(on);
+            float x = 20 + (i % COLS) * 289.5f, y = 12 + (i / COLS - firstRow) * 178;
+            Ui.place(this, card, x, y, Card.W, Card.H);
+            card.setPivotX(Ui.u(Card.W / 2f));
+            card.setPivotY(Ui.u(Card.H / 2f));
+            // Si se desplazó una fila, las tarjetas llegan desde donde estaban.
+            float shift = Ui.u((firstRow - shownRow) * 178);
+            card.setTranslationY(shift);
+            if (on) card.bringToFront();
+            if (on || shift != 0) Anim.to(card, 0, 0, on ? 1.07f : 1, 1, 220, null);
         }
+        shownRow = firstRow;
     }
 
     @Override protected void onFocusChanged(boolean focused, int direction, Rect rect) {
