@@ -24,6 +24,9 @@ abstract class Screen {
 
     boolean key(KeyEvent e) { return false; }
 
+    /** true si la pantalla muestra video (no admite fundidos). */
+    boolean video() { return false; }
+
     /** true mientras se reproduce un video (no aparece el reposo). */
     boolean playing() { return false; }
 

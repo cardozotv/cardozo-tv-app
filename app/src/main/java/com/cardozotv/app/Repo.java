@@ -37,6 +37,9 @@ final class Repo {
     static volatile List<Models.Genre> genres = new ArrayList<>();
     static volatile List<Models.Profile> profiles = new ArrayList<>();
     static volatile List<Models.Avatar> avatars = new ArrayList<>();
+    static volatile List<Models.Channel> channels = new ArrayList<>();
+    /** Puntaje de cada título entre todos los perfiles, para el TOP 10. */
+    private static volatile Map<String, Integer> scores = new HashMap<>();
 
     static Models.Profile current;
     // Del perfil actual. Lo más reciente va primero.
@@ -67,8 +70,61 @@ final class Repo {
                 "select=*,title_genres(genre_id),seasons(number,episodes(*))&published=eq.true&order=created_at.desc,id");
         List<Models.Title> tl = new ArrayList<>();
         for (int i = 0; i < t.length(); i++) tl.add(new Models.Title(t.getJSONObject(i)));
+        List<Models.Channel> cl = new ArrayList<>();
+        try {
+            JSONArray c = Api.select("channels", "select=*&published=eq.true&order=sort_order,name,id");
+            for (int i = 0; i < c.length(); i++) cl.add(new Models.Channel(c.getJSONObject(i)));
+        } catch (Api.ApiException e) {
+            // Si todavía no se creó la tabla de canales, la app sigue funcionando.
+            if (e.code != 404) throw e;
+        }
         genres = gl;
         titles = tl;
+        channels = cl;
+        loadScores();
+    }
+
+    /** Un punto por cada perfil que lo vio, más los "Me gusta" y menos los "No me gusta". */
+    private static void loadScores() throws IOException, JSONException {
+        Map<String, Integer> s = new HashMap<>();
+        Set<String> counted = new HashSet<>();
+        JSONArray seen = Api.select("watch_progress", "select=title_id,profile_id&order=id");
+        for (int i = 0; i < seen.length(); i++) {
+            JSONObject o = seen.getJSONObject(i);
+            String id = o.getString("title_id");
+            if (counted.add(id + o.getString("profile_id"))) add(s, id, 1);
+        }
+        JSONArray rated = Api.select("ratings", "select=title_id,value&order=profile_id,title_id");
+        for (int i = 0; i < rated.length(); i++) {
+            JSONObject o = rated.getJSONObject(i);
+            add(s, o.getString("title_id"), o.getInt("value"));
+        }
+        scores = s;
+    }
+
+    private static void add(Map<String, Integer> map, String key, int value) {
+        Integer old = map.get(key);
+        map.put(key, (old == null ? 0 : old) + value);
+    }
+
+    /** Los 10 con más puntaje; si empatan, primero el más nuevo. */
+    static List<Models.Title> top10(boolean series) {
+        List<Models.Title> out = new ArrayList<>();
+        for (Models.Title t : titles) if (t.series == series) out.add(t);
+        final Map<String, Integer> s = scores;
+        Collections.sort(out, new Comparator<Models.Title>() {
+            public int compare(Models.Title a, Models.Title b) {
+                Integer x = s.get(a.id), y = s.get(b.id);
+                return (y == null ? 0 : y) - (x == null ? 0 : x);
+            }
+        });
+        return out.size() > 10 ? new ArrayList<>(out.subList(0, 10)) : out;
+    }
+
+    static List<Models.Channel> channels(boolean sports) {
+        List<Models.Channel> out = new ArrayList<>();
+        for (Models.Channel c : channels) if (c.sports == sports) out.add(c);
+        return out;
     }
 
     static void loadProfileData(Models.Profile p) throws IOException, JSONException {
@@ -156,6 +212,13 @@ final class Repo {
             }
         }
         return new Resume(t, all.get(0), 0, 0);
+    }
+
+    /** true si el perfil lo empezó y todavía no lo terminó. */
+    static synchronized boolean inProgress(Models.Title t) {
+        Models.Progress p = latest(t.id);
+        if (p == null || finished(t, p)) return false;
+        return t.series || p.position > 0;
     }
 
     private static boolean finished(Models.Title t, Models.Progress p) {

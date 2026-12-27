@@ -9,30 +9,45 @@ import android.widget.FrameLayout;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Resultados del buscador, en 4 columnas. */
+/** Cuadrícula de tarjetas: resultados del buscador y canales en vivo. */
 final class Grid extends FrameLayout {
     interface Listener {
-        void click(Models.Title t);
+        void click(int index);
         void exitUp();
         void exitLeft();
     }
 
-    private static final int COLS = 4;
     private final Listener listener;
-    private List<Models.Title> items = new ArrayList<>();
+    private final int cols;
+    private final float step;
+    private List<Card.Item> items = new ArrayList<>();
     private int index;
     private boolean pressed;
     private int shownRow;
 
-    Grid(Context c, Listener listener) {
+    /** cols: tarjetas por fila. step: distancia entre filas. */
+    Grid(Context c, int cols, float step, Listener listener) {
         super(c);
+        this.cols = cols;
+        this.step = step;
         this.listener = listener;
+        setClipChildren(false);
         setId(View.generateViewId());
         setFocusable(true);
     }
 
-    void set(List<Models.Title> titles) {
-        items = titles;
+    boolean isEmpty() { return items.isEmpty(); }
+
+    /** true si no está en la primera fila. */
+    boolean scrolled() { return index >= cols; }
+
+    void top() {
+        index = 0;
+        render();
+    }
+
+    void set(List<Card.Item> list) {
+        items = list;
         index = 0;
         shownRow = 0;
         setFocusable(!items.isEmpty());
@@ -41,17 +56,17 @@ final class Grid extends FrameLayout {
 
     private void render() {
         removeAllViews();
-        int firstRow = Math.max(0, index / COLS - 2);
-        for (int i = firstRow * COLS; i < items.size() && i < (firstRow + 6) * COLS; i++) {
-            Card card = new Card(getContext(), Card.Item.of(items.get(i)));
+        int firstRow = Math.max(0, index / cols - 2);
+        for (int i = firstRow * cols; i < items.size() && i < (firstRow + 6) * cols; i++) {
+            Card card = new Card(getContext(), items.get(i));
             boolean on = isFocused() && i == index;
             card.focus(on);
-            float x = 20 + (i % COLS) * 289.5f, y = 12 + (i / COLS - firstRow) * 178;
+            float x = 20 + (i % cols) * 289.5f, y = 12 + (i / cols - firstRow) * step;
             Ui.place(this, card, x, y, Card.W, Card.H);
             card.setPivotX(Ui.u(Card.W / 2f));
             card.setPivotY(Ui.u(Card.H / 2f));
             // Si se desplazó una fila, las tarjetas llegan desde donde estaban.
-            float shift = Ui.u((firstRow - shownRow) * 178);
+            float shift = Ui.u((firstRow - shownRow) * step);
             card.setTranslationY(shift);
             if (on) card.bringToFront();
             if (on || shift != 0) Anim.to(card, 0, 0, on ? 1.07f : 1, 1, 220, null);
@@ -72,21 +87,21 @@ final class Grid extends FrameLayout {
             return true;
         }
         if (code == KeyEvent.KEYCODE_DPAD_LEFT) {
-            if (index % COLS == 0) {
+            if (index % cols == 0) {
                 listener.exitLeft();
                 return true;
             }
             index--;
         } else if (code == KeyEvent.KEYCODE_DPAD_RIGHT) {
-            if (index % COLS < COLS - 1 && index < items.size() - 1) index++;
+            if (index % cols < cols - 1 && index < items.size() - 1) index++;
         } else if (code == KeyEvent.KEYCODE_DPAD_DOWN) {
-            if (index / COLS < (items.size() - 1) / COLS) index = Math.min(items.size() - 1, index + COLS);
+            if (index / cols < (items.size() - 1) / cols) index = Math.min(items.size() - 1, index + cols);
         } else if (code == KeyEvent.KEYCODE_DPAD_UP) {
-            if (index < COLS) {
+            if (index < cols) {
                 listener.exitUp();
                 return true;
             }
-            index -= COLS;
+            index -= cols;
         } else {
             return super.onKeyDown(code, e);
         }
@@ -96,7 +111,7 @@ final class Grid extends FrameLayout {
 
     @Override public boolean onKeyUp(int code, KeyEvent e) {
         if (!Rails.isOk(code)) return super.onKeyUp(code, e);
-        if (pressed && !items.isEmpty()) listener.click(items.get(index));
+        if (pressed && !items.isEmpty()) listener.click(index);
         pressed = false;
         return true;
     }

@@ -69,7 +69,7 @@ public class MainActivity extends Activity {
                 old.root.setDescendantFocusability(focusability);
             }
         };
-        if (s instanceof PlayerScreen) {
+        if (s.video()) {
             // El video no admite fundidos: se desvanece una cortina negra por encima.
             final View cover = new View(this);
             cover.setBackgroundColor(Ui.BLACK);
@@ -92,9 +92,10 @@ public class MainActivity extends Activity {
         s.root.setVisibility(View.VISIBLE);
         block(old);
         if (s.savedFocus != null) s.savedFocus.requestFocus();
-        s.show(true);
-        boolean video = old instanceof PlayerScreen;
+        boolean video = old.video();
+        // Primero se cierra la anterior (guarda el avance) y después se repinta la que vuelve.
         old.destroy();
+        s.show(true);
         Runnable remove = new Runnable() {
             public void run() { root.removeView(old.root); }
         };

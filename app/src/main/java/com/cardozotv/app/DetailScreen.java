@@ -100,7 +100,7 @@ final class DetailScreen extends Screen {
         add = new Ui.Button(act, "", R.drawable.ic_plus, 20, 30, Ui.BLUE);
         like = new Ui.Button(act, "", R.drawable.ic_thumbs_up, 20, 30, Ui.BLUE);
         dislike = new Ui.Button(act, "", R.drawable.ic_thumbs_down, 20, 30, Ui.BLUE);
-        buttons.addView(play, new LinearLayout.LayoutParams(Ui.u(250), Ui.u(65)));
+        buttons.addView(play, new LinearLayout.LayoutParams(Ui.u(310), Ui.u(65)));
         for (Ui.Button b : new Ui.Button[]{add, like, dislike}) {
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(Ui.u(65), Ui.u(65));
             p.leftMargin = Ui.u(20);
@@ -261,8 +261,7 @@ final class DetailScreen extends Screen {
 
     private void paint() {
         Repo.Resume r = Repo.resume(title);
-        play.label.setText(r != null && (r.position > 0 || (title.series && Repo.latest(title.id) != null))
-                ? "Continuar" : "Reproducir");
+        play.label.setText(Repo.inProgress(title) ? "Continuar viendo" : "Reproducir");
         play.setVisibility(r == null ? View.GONE : View.VISIBLE);
         add.setIcon(Repo.myList.contains(title.id) ? R.drawable.ic_check : R.drawable.ic_plus);
         like.setIcon(Repo.liked.contains(title.id) ? R.drawable.ic_thumbs_up_fill : R.drawable.ic_thumbs_up);

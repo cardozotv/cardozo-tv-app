@@ -13,6 +13,7 @@ final class Card extends FrameLayout {
         final Models.Episode episode;
         final String image, caption;
         final float progress; // -1 = sin barra
+        boolean centered; // nombre centrado (canales)
 
         Item(Models.Title t, Models.Episode e, String image, String caption, float progress) {
             title = t;
@@ -38,7 +39,7 @@ final class Card extends FrameLayout {
         Images.into(image, item.image, Ui.u(W));
         Ui.place(picture, image, 0, 0, W, H);
         if (item.image.length() == 0) {
-            TextView t = Ui.text(c, item.title.title, 20, Ui.WHITE, Ui.MEDIUM);
+            TextView t = Ui.text(c, item.title != null ? item.title.title : item.caption, 20, Ui.WHITE, Ui.MEDIUM);
             t.setGravity(android.view.Gravity.CENTER);
             Ui.place(picture, t, 10, 0, W - 20, H);
         }
@@ -48,6 +49,7 @@ final class Card extends FrameLayout {
             TextView t = Ui.text(c, item.caption, 20, Ui.WHITE, Ui.REGULAR);
             t.setSingleLine(true);
             t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            if (item.centered) t.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
             Ui.place(this, t, 0, H + 20, W, 30);
         }
         if (item.progress >= 0) {

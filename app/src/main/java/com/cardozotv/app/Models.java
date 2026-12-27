@@ -115,6 +115,19 @@ final class Models {
         String bannerImage() { return banner.length() > 0 ? banner : card; }
     }
 
+    /** Canal en vivo, de televisión o de deportes. */
+    static final class Channel {
+        final String name, image, video;
+        final boolean sports;
+
+        Channel(JSONObject o) {
+            name = str(o, "name");
+            image = str(o, "image_url");
+            video = str(o, "video_url");
+            sports = "sports".equals(o.optString("kind"));
+        }
+    }
+
     static final class Profile {
         final String id, name;
         final int avatar;

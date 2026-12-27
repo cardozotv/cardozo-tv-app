@@ -9,15 +9,17 @@ import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Pantalla 5: Buscador, Inicio, Películas, Series y Mi CARDOZO TV. */
+/** Pantalla 5: Buscador, Inicio, TV en Vivo, Deportes, Películas, Series y Mi CARDOZO TV. */
 final class HomeScreen extends Screen {
-    private static final int SEARCH = 0, HOME = 1, MOVIES = 2, SERIES = 3, MINE = 4;
-    private final Ui.Button[] tabs = new Ui.Button[5];
+    private static final int SEARCH = 0, HOME = 1, LIVE = 2, SPORTS = 3, MOVIES = 4, SERIES = 5,
+            MINE = 6;
+    private final Ui.Button[] tabs = new Ui.Button[7];
     private final FrameLayout content;
     private int tab = HOME;
     private SearchPane search;
     private Hero hero;
     private Rails rails;
+    private Grid channels;
     private TextView empty;
 
     private final Runnable switchTab = new Runnable() {
@@ -56,12 +58,14 @@ final class HomeScreen extends Screen {
 
         View bar = new View(act);
         bar.setBackground(Ui.box(Ui.BLUE, 100, 0, 0));
-        Ui.place(root, bar, 588, 78, 744, 60);
-        String[] names = {"Buscador", "Inicio", "Películas", "Series", "Mi CARDOZO TV"};
-        int[] icons = {R.drawable.ic_search, R.drawable.ic_house, R.drawable.ic_film,
-                R.drawable.ic_clapperboard, R.drawable.ic_star};
-        float[][] pos = {{593, 151}, {744, 117}, {861, 145}, {1006, 122}, {1128, 199}};
-        for (int i = 0; i < 5; i++) {
+        Ui.place(root, bar, 436, 78, 1048, 60);
+        String[] names = {"Buscador", "Inicio", "TV en Vivo", "Deportes", "Películas", "Series",
+                "Mi CARDOZO TV"};
+        int[] icons = {R.drawable.ic_search, R.drawable.ic_house, R.drawable.ic_tv,
+                R.drawable.ic_trophy, R.drawable.ic_film, R.drawable.ic_clapperboard, R.drawable.ic_star};
+        float[][] pos = {{441, 151}, {592, 117}, {709, 156}, {865, 147},
+                {1012, 145}, {1157, 122}, {1279, 199}};
+        for (int i = 0; i < tabs.length; i++) {
             final int index = i;
             tabs[i] = new Ui.Button(act, names[i], icons[i], 17, 20, Ui.BLUE);
             Ui.place(root, tabs[i], pos[i][0], 83, pos[i][1], 50);
@@ -83,9 +87,9 @@ final class HomeScreen extends Screen {
                 }
             });
         }
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < tabs.length; i++) {
             tabs[i].setNextFocusLeftId(i == 0 ? who.getId() : tabs[i - 1].getId());
-            tabs[i].setNextFocusRightId(tabs[Math.min(4, i + 1)].getId());
+            tabs[i].setNextFocusRightId(tabs[Math.min(tabs.length - 1, i + 1)].getId());
             tabs[i].setNextFocusUpId(tabs[i].getId());
         }
         who.setNextFocusRightId(tabs[0].getId());
@@ -113,15 +117,20 @@ final class HomeScreen extends Screen {
     private void select(int which, long genre) {
         if (content.getChildCount() > 0) Anim.in(content, Ui.u(which > tab ? 90 : -90), 0, 1, 300);
         tab = which;
-        for (int i = 0; i < 5; i++) tabs[i].setActive(i == tab);
+        for (int i = 0; i < tabs.length; i++) tabs[i].setActive(i == tab);
         content.removeAllViews();
         search = null;
         hero = null;
         rails = null;
+        channels = null;
         empty = null;
         if (tab == SEARCH) {
             search = new SearchPane(this, genre);
             content.addView(search, new FrameLayout.LayoutParams(-1, -1));
+            return;
+        }
+        if (tab == LIVE || tab == SPORTS) {
+            showChannels(tab == SPORTS);
             return;
         }
         if (tab == HOME && !Repo.titles.isEmpty()) {
@@ -172,6 +181,28 @@ final class HomeScreen extends Screen {
         }
     }
 
+    /** Canales en vivo, de a seis por fila. */
+    private void showChannels(boolean sports) {
+        final List<Models.Channel> list = Repo.channels(sports);
+        channels = new Grid(act, 6, 228, new Grid.Listener() {
+            public void click(int index) { act.push(new LiveScreen(act, list.get(index))); }
+            public void exitUp() { focusTab(); }
+            public void exitLeft() { }
+        });
+        Ui.place(content, channels, 88, 6, 1764, 904);
+        List<Card.Item> items = new ArrayList<>();
+        for (Models.Channel c : list) {
+            Card.Item item = new Card.Item(null, null, c.image, c.name, -1);
+            item.centered = true;
+            items.add(item);
+        }
+        channels.set(items);
+        empty = Ui.text(act, "Todavía no hay canales", 28, Ui.SOFT, Ui.REGULAR);
+        empty.setGravity(android.view.Gravity.CENTER);
+        empty.setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);
+        Ui.place(content, empty, 0, 300, 1920, -2);
+    }
+
     private static List<Card.Item> items(List<Models.Title> titles) {
         List<Card.Item> out = new ArrayList<>();
         for (Models.Title t : titles) out.add(Card.Item.of(t));
@@ -204,12 +235,14 @@ final class HomeScreen extends Screen {
         if (rails == null) return;
         List<Rails.Row> rows = new ArrayList<>();
         if (tab == HOME) {
-            add(rows, "Continuar viendo", continueItems());
             List<Models.Title> releases = new ArrayList<>();
             for (Models.Title t : Repo.titles) if (t.release) releases.add(t);
+            // El catálogo ya viene ordenado del más nuevo al más viejo.
+            List<Models.Title> recent = Repo.titles.subList(0, Math.min(20, Repo.titles.size()));
             add(rows, "Estrenos", items(releases));
-            add(rows, "Mi lista", items(Repo.byIds(Repo.myList)));
-            addGenres(rows, null);
+            add(rows, "Recién agregados", items(recent));
+            add(rows, "TOP 10 de películas", items(Repo.top10(false)));
+            add(rows, "TOP 10 de series", items(Repo.top10(true)));
         } else if (tab == MOVIES) {
             addGenres(rows, false);
         } else if (tab == SERIES) {
@@ -227,6 +260,7 @@ final class HomeScreen extends Screen {
 
     private void focusContent() {
         if (search != null) search.focusFirst();
+        else if (channels != null && !channels.isEmpty()) channels.requestFocus();
         else if (hero != null) hero.play.requestFocus();
         else if (rails != null && !rails.isEmpty()) rails.requestFocus();
         else focusTab();
@@ -263,6 +297,10 @@ final class HomeScreen extends Screen {
         if (search != null && search.clear()) return true;
         if (rails != null && rails.isFocused() && rails.scrolled()) {
             rails.top();
+            return true;
+        }
+        if (channels != null && channels.isFocused() && channels.scrolled()) {
+            channels.top();
             return true;
         }
         if (!onTab && tab != HOME && search == null) {

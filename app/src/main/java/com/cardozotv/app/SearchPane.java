@@ -19,6 +19,7 @@ final class SearchPane extends FrameLayout {
     private long genre;
     private final TextView field, empty;
     private final Grid grid;
+    private final List<Models.Title> results = new ArrayList<>();
     private final View firstKey;
     private final List<View> genreViews = new ArrayList<>();
     private View lastLeft;
@@ -29,8 +30,8 @@ final class SearchPane extends FrameLayout {
         this.genre = startGenre;
         final MainActivity act = home.act;
 
-        final Grid g = new Grid(act, new Grid.Listener() {
-            public void click(Models.Title t) { home.openDetail(t); }
+        final Grid g = new Grid(act, 4, 178, new Grid.Listener() {
+            public void click(int index) { home.openDetail(results.get(index)); }
             public void exitUp() { home.focusTab(); }
             public void exitLeft() { if (lastLeft != null) lastLeft.requestFocus(); }
         });
@@ -158,11 +159,13 @@ final class SearchPane extends FrameLayout {
         field.setText(query.length() == 0 ? "Buscar..." : query.toString());
         field.setTextColor(query.length() == 0 ? Ui.GRAY : Ui.WHITE);
         String q = simple(query.toString().trim());
-        List<Models.Title> out = new ArrayList<>();
+        results.clear();
+        List<Card.Item> out = new ArrayList<>();
         for (Models.Title t : Repo.titles) {
             if (genre != 0 && !t.genres.contains(genre)) continue;
             if (q.length() > 0 && !simple(t.title).contains(q)) continue;
-            out.add(t);
+            results.add(t);
+            out.add(Card.Item.of(t));
         }
         grid.set(out);
         empty.setVisibility(out.isEmpty() ? VISIBLE : GONE);

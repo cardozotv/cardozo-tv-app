@@ -162,6 +162,8 @@ final class PlayerScreen extends Screen {
         open();
     }
 
+    @Override boolean video() { return true; }
+
     @Override boolean playing() {
         return player != null && !failed && player.getPlayWhenReady()
                 && player.getPlaybackState() != Player.STATE_ENDED;
@@ -521,7 +523,7 @@ final class PlayerScreen extends Screen {
     }
 
     /** Mantiene la proporción del video, con bandas negras si hace falta. */
-    private static final class VideoBox extends FrameLayout {
+    static final class VideoBox extends FrameLayout {
         private float ratio = 16f / 9f;
 
         VideoBox(Context c) { super(c); }
