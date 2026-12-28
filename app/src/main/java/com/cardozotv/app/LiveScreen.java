@@ -8,6 +8,7 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 
 import androidx.media3.common.MediaItem;
+import androidx.media3.common.MimeTypes;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.common.VideoSize;
@@ -20,7 +21,7 @@ final class LiveScreen extends Screen {
     private final PlayerScreen.VideoBox video;
     private final SurfaceView surface;
     private final FrameLayout controls, errorBox;
-    private final TextView loading;
+    private final TextView loading, errorText;
     private final Ui.Button retry;
     private ExoPlayer player;
     private boolean failed;
@@ -70,10 +71,10 @@ final class LiveScreen extends Screen {
         errorBox.setBackgroundColor(0xe6000000);
         errorBox.setVisibility(View.GONE);
         root.addView(errorBox, new FrameLayout.LayoutParams(-1, -1));
-        TextView error = Ui.text(act, "No se pudo ver el canal. Revisá la conexión o el enlace.",
+        errorText = Ui.text(act, "No se pudo ver el canal. Revisá la conexión o el enlace.",
                 28, Ui.WHITE, Ui.MEDIUM);
-        error.setGravity(Gravity.CENTER);
-        Ui.place(errorBox, error, 260, 440, 1400, -2);
+        errorText.setGravity(Gravity.CENTER);
+        Ui.place(errorBox, errorText, 260, 420, 1400, -2);
         retry = new Ui.Button(act, "Reintentar", 0, 24, 0, Ui.BLUE);
         Ui.place(errorBox, retry, 820, 540, 280, 68);
         retry.setOnClickListener(new View.OnClickListener() {
@@ -134,6 +135,8 @@ final class LiveScreen extends Screen {
                     p.prepare();
                     return;
                 }
+                errorText.setText("No se pudo ver el canal. Revisá la conexión o el enlace.\n("
+                        + error.getErrorCodeName() + ")");
                 lost();
             }
 
@@ -143,10 +146,20 @@ final class LiveScreen extends Screen {
                 }
             }
         });
-        p.setMediaItem(MediaItem.fromUri(channel.video));
+        p.setMediaItem(item(channel.video));
         p.setPlayWhenReady(true);
         p.prepare();
         act.restartIdle();
+    }
+
+    /** Los canales son HLS aunque el enlace no termine en .m3u8. */
+    private static MediaItem item(String url) {
+        MediaItem.Builder b = new MediaItem.Builder().setUri(url);
+        String path = android.net.Uri.parse(url).getPath();
+        if (path == null || !(path.endsWith(".mpd") || path.endsWith(".mp4") || path.endsWith(".ts"))) {
+            b.setMimeType(MimeTypes.APPLICATION_M3U8);
+        }
+        return b.build();
     }
 
     /** Se cortó la señal: reintenta solo unas veces antes de mostrar el aviso. */

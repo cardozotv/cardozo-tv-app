@@ -31,12 +31,12 @@ final class PlayerScreen extends Screen {
     private final VideoBox video;
     private final SurfaceView surface;
     private final SubtitleView subtitles;
-    private final FrameLayout controls, errorBox, nextBox;
-    private final Ui.Button center, tracks, retry, next, cancelNext;
-    private final TextView titleText, leftTime, rightTime, episodeText, loading, nextText;
+    private final FrameLayout controls, errorBox;
+    private final Ui.Button center, tracks, retry, next, skip;
+    private final TextView titleText, leftTime, rightTime, episodeText, loading;
     private final View bar, knob;
     private long position;
-    private boolean wantPlay = true, failed, nextCancelled;
+    private boolean wantPlay = true, failed, nextCancelled, skipCancelled;
     private int countdown = -1, ticks;
 
     private final Runnable hide = new Runnable() {
@@ -52,6 +52,7 @@ final class PlayerScreen extends Screen {
             if (!alive || player == null) return;
             paintTime();
             if (++ticks % 20 == 0 && player.isPlaying()) save();
+            checkSkip();
             checkNext();
             Bg.main.postDelayed(this, 500);
         }
@@ -113,24 +114,18 @@ final class PlayerScreen extends Screen {
             public void onClick(View v) { showTracks(); }
         });
 
-        nextBox = new FrameLayout(act);
-        nextBox.setVisibility(View.GONE);
-        root.addView(nextBox, new FrameLayout.LayoutParams(-1, -1));
-        nextText = Ui.text(act, "", 20, Ui.WHITE, Ui.MEDIUM);
-        nextText.setShadowLayer(8, 0, 0, Ui.BLACK);
-        Ui.place(nextBox, nextText, 1240, 690, 580, -2);
+        // Botones que aparecen solos cuando hacen falta, encima de la barra.
+        skip = new Ui.Button(act, "Omitir intro", 0, 20, 0, Ui.BLUE);
+        Ui.place(root, skip, 260, 724, 280, 64);
+        skip.setVisibility(View.GONE);
+        skip.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { skipIntro(); }
+        });
         next = new Ui.Button(act, "Siguiente episodio", R.drawable.ic_play, 20, 26, Ui.BLUE);
-        Ui.place(nextBox, next, 1240, 730, 340, 64);
-        cancelNext = new Ui.Button(act, "Cancelar", 0, 20, 0, Ui.BLUE);
-        Ui.place(nextBox, cancelNext, 1600, 730, 220, 64);
+        Ui.place(root, next, 1240, 724, 420, 64);
+        next.setVisibility(View.GONE);
         next.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) { playNext(); }
-        });
-        cancelNext.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                nextCancelled = true;
-                hideNext();
-            }
         });
 
         errorBox = new FrameLayout(act);
@@ -204,7 +199,8 @@ final class PlayerScreen extends Screen {
                 failed = true;
                 position = Math.max(0, p.getCurrentPosition());
                 loading.setVisibility(View.GONE);
-                hideNext();
+                hide(skip);
+                hide(next);
                 errorBox.setVisibility(View.VISIBLE);
                 retry.requestFocus();
             }
@@ -277,45 +273,89 @@ final class PlayerScreen extends Screen {
             if (act.top() == this && !act.hasOverlay()) act.pop();
             else showControls();
         } else if (!nextCancelled) {
-            if (nextBox.getVisibility() != View.VISIBLE) showNext();
+            if (next.getVisibility() != View.VISIBLE) showNext();
         } else {
             showControls();
         }
     }
 
+    private void checkSkip() {
+        if (episode == null || episode.introEnd <= 0 || failed) return;
+        long now = player.getCurrentPosition();
+        boolean due = now >= episode.introStart * 1000L && now < episode.introEnd * 1000L - 1000;
+        if (!due) {
+            skipCancelled = false;
+            hide(skip);
+        } else if (!skipCancelled && skip.getVisibility() != View.VISIBLE) {
+            appear(skip);
+        }
+    }
+
+    private void skipIntro() {
+        if (player == null) return;
+        long target = episode.introEnd * 1000L;
+        long duration = player.getDuration();
+        if (duration != C.TIME_UNSET) target = Math.min(target, Math.max(0, duration - 1000));
+        player.seekTo(target);
+        player.setPlayWhenReady(true);
+        wantPlay = true;
+        hide(skip);
+    }
+
     private void checkNext() {
         if (episode == null || title.nextAfter(episode) == null || failed) return;
         long duration = player.getDuration();
-        if (duration == C.TIME_UNSET || duration < 60000) return;
-        long from = credits() > 0 ? credits() * 1000L : duration - 20000;
-        boolean due = player.getCurrentPosition() >= from;
+        boolean ended = player.getPlaybackState() == Player.STATE_ENDED;
+        boolean due = ended;
+        if (credits() > 0) {
+            due |= player.getCurrentPosition() >= credits() * 1000L;
+        } else if (duration != C.TIME_UNSET && duration >= 60000) {
+            // Sin minuto configurado: aparece justo antes del final.
+            due |= player.getCurrentPosition() >= duration - 6000;
+        }
         if (!due) {
             nextCancelled = false;
-            hideNext();
+            hide(next);
             return;
         }
         if (nextCancelled) return;
-        if (nextBox.getVisibility() != View.VISIBLE) {
+        if (next.getVisibility() != View.VISIBLE) {
             showNext();
         } else if (player.getPlayWhenReady()) {
-            // La cuenta baja cada medio segundo: 20 pasos = 10 segundos.
+            // La cuenta baja cada medio segundo: 10 pasos = 5 segundos.
             if (--countdown <= 0) playNext();
-            else nextText.setText("Siguiente episodio en " + (countdown + 1) / 2 + " s");
+            else paintCountdown();
         }
     }
 
     private void showNext() {
-        countdown = 20;
-        controls.setVisibility(View.GONE);
-        nextText.setText("Siguiente episodio en 10 s");
-        nextBox.setVisibility(View.VISIBLE);
-        next.requestFocus();
+        countdown = 10;
+        paintCountdown();
+        hide(skip);
+        appear(next);
     }
 
-    private void hideNext() {
-        if (nextBox.getVisibility() != View.VISIBLE) return;
-        nextBox.setVisibility(View.GONE);
-        root.requestFocus();
+    private void paintCountdown() {
+        next.label.setText("Siguiente episodio (" + (countdown + 1) / 2 + " s)");
+    }
+
+    /** Muestra el botón y le da el foco, para que alcance con pulsar OK. */
+    private void appear(View button) {
+        button.setVisibility(View.VISIBLE);
+        if (!act.hasOverlay() && !tracks.isFocused()) button.requestFocus();
+    }
+
+    private void hide(View button) {
+        if (button.getVisibility() != View.VISIBLE) return;
+        boolean focused = button.isFocused();
+        button.setVisibility(View.GONE);
+        if (focused) root.requestFocus();
+    }
+
+    /** El botón que se está mostrando, o null. */
+    private View floating() {
+        if (next.getVisibility() == View.VISIBLE) return next;
+        return skip.getVisibility() == View.VISIBLE ? skip : null;
     }
 
     private void playNext() {
@@ -327,13 +367,15 @@ final class PlayerScreen extends Screen {
                 Repo.saveProgress(title, episode, (int) (duration / 1000), (int) (duration / 1000), true);
             }
         }
-        hideNext();
+        hide(skip);
+        hide(next);
         release();
         episode = n;
         Models.Progress p = Repo.progressOf(title.id, n.id);
         position = p == null || p.completed ? 0 : p.position * 1000L;
         wantPlay = true;
         nextCancelled = false;
+        skipCancelled = false;
         open();
     }
 
@@ -377,6 +419,7 @@ final class PlayerScreen extends Screen {
         long target = Math.max(0, player.getCurrentPosition() + delta);
         if (duration != C.TIME_UNSET) target = Math.min(target, Math.max(0, duration - 1000));
         player.seekTo(target);
+        countdown = 10;
     }
 
     private void setPlay(boolean play) {
@@ -402,8 +445,18 @@ final class PlayerScreen extends Screen {
             }
             return true;
         }
-        // Con "Siguiente episodio" o "Audio y subtítulos" enfocados, las flechas mueven el foco.
-        if (nextBox.getVisibility() == View.VISIBLE) return false;
+        // Con "Omitir intro" o "Siguiente episodio" enfocado, OK lo pulsa; abajo vuelve al video.
+        View button = floating();
+        if (button != null && button.isFocused()) {
+            if (Rails.isOk(code)) return false;
+            if (code == KeyEvent.KEYCODE_DPAD_DOWN) {
+                if (down) {
+                    root.requestFocus();
+                    showControls();
+                }
+                return true;
+            }
+        }
         if (tracks.isFocused()) {
             if (code == KeyEvent.KEYCODE_DPAD_DOWN) {
                 if (down) {
@@ -430,9 +483,12 @@ final class PlayerScreen extends Screen {
         }
         if (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN) {
             if (down) {
-                if (code == KeyEvent.KEYCODE_DPAD_UP && controls.getVisibility() == View.VISIBLE
-                        && tracks.getVisibility() == View.VISIBLE) {
-                    tracks.requestFocus();
+                if (code == KeyEvent.KEYCODE_DPAD_UP) {
+                    if (button != null && !button.isFocused()) {
+                        button.requestFocus();
+                    } else if (controls.getVisibility() == View.VISIBLE && tracks.getVisibility() == View.VISIBLE) {
+                        tracks.requestFocus();
+                    }
                 }
                 showControls();
             }
@@ -442,9 +498,11 @@ final class PlayerScreen extends Screen {
     }
 
     @Override boolean back() {
-        if (nextBox.getVisibility() == View.VISIBLE) {
-            nextCancelled = true;
-            hideNext();
+        View button = floating();
+        if (button != null) {
+            if (button == next) nextCancelled = true;
+            else skipCancelled = true;
+            hide(button);
             return true;
         }
         if (!failed && controls.getVisibility() == View.VISIBLE) {

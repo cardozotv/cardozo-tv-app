@@ -19,6 +19,8 @@ final class Models {
 
     static final class Episode {
         final String id, name, thumb, video;
+        /** «Omitir intro»: desde y hasta qué segundo. introEnd 0 = sin intro. */
+        final int introStart, introEnd;
         final int number, seasonNumber, credits;
 
         Episode(JSONObject o, int season) {
@@ -28,6 +30,8 @@ final class Models {
             video = str(o, "video_url");
             number = o.optInt("number");
             credits = o.optInt("credits_start_seconds", 0);
+            introStart = o.optInt("intro_start_seconds", 0);
+            introEnd = o.optInt("intro_end_seconds", 0);
             seasonNumber = season;
         }
 
