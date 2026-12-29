@@ -57,8 +57,17 @@ final class Models {
         }
     }
 
+    /** Netflix, Disney+... (las tarjetas de Inicio). */
+    static final class Platform {
+        final long id;
+        final String name, image;
+        Platform(JSONObject o) { id = o.optLong("id"); name = str(o, "name"); image = str(o, "image_url"); }
+    }
+
     static final class Title {
-        final String id, title, synopsis, age, video, card, banner;
+        final String id, title, synopsis, age, video, card, banner, created;
+        final long platform;
+        final int top; // puesto en el TOP 10; 0 = no está
         final boolean series, featured, release;
         final int year, minutes, credits, featuredOrder;
         final List<Long> genres = new ArrayList<>();
@@ -78,6 +87,9 @@ final class Models {
             year = o.optInt("year", 0);
             minutes = o.optInt("duration_minutes", 0);
             credits = o.optInt("credits_start_seconds", 0);
+            created = str(o, "created_at");
+            platform = o.optLong("platform_id", 0);
+            top = o.optInt("top_position", 0);
             featuredOrder = o.optInt("featured_order", 999);
             JSONArray g = o.optJSONArray("title_genres");
             if (g != null) {

@@ -5,14 +5,18 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.IOException;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TimeZone;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -38,8 +42,7 @@ final class Repo {
     static volatile List<Models.Profile> profiles = new ArrayList<>();
     static volatile List<Models.Avatar> avatars = new ArrayList<>();
     static volatile List<Models.Channel> channels = new ArrayList<>();
-    /** Puntaje de cada título entre todos los perfiles, para el TOP 10. */
-    private static volatile Map<String, Integer> scores = new HashMap<>();
+    static volatile List<Models.Platform> platforms = new ArrayList<>();
 
     static Models.Profile current;
     // Del perfil actual. Lo más reciente va primero.
@@ -78,47 +81,44 @@ final class Repo {
             // Si todavía no se creó la tabla de canales, la app sigue funcionando.
             if (e.code != 404) throw e;
         }
+        List<Models.Platform> pl = new ArrayList<>();
+        try {
+            JSONArray p = Api.select("platforms", "select=*&order=sort_order,name,id");
+            for (int i = 0; i < p.length(); i++) pl.add(new Models.Platform(p.getJSONObject(i)));
+        } catch (Api.ApiException e) {
+            if (e.code != 404) throw e;
+        }
         genres = gl;
         titles = tl;
         channels = cl;
-        loadScores();
+        platforms = pl;
     }
 
-    /** Un punto por cada perfil que lo vio, más los "Me gusta" y menos los "No me gusta". */
-    private static void loadScores() throws IOException, JSONException {
-        Map<String, Integer> s = new HashMap<>();
-        Set<String> counted = new HashSet<>();
-        JSONArray seen = Api.select("watch_progress", "select=title_id,profile_id&order=id");
-        for (int i = 0; i < seen.length(); i++) {
-            JSONObject o = seen.getJSONObject(i);
-            String id = o.getString("title_id");
-            if (counted.add(id + o.getString("profile_id"))) add(s, id, 1);
-        }
-        JSONArray rated = Api.select("ratings", "select=title_id,value&order=profile_id,title_id");
-        for (int i = 0; i < rated.length(); i++) {
-            JSONObject o = rated.getJSONObject(i);
-            add(s, o.getString("title_id"), o.getInt("value"));
-        }
-        scores = s;
-    }
-
-    private static void add(Map<String, Integer> map, String key, int value) {
-        Integer old = map.get(key);
-        map.put(key, (old == null ? 0 : old) + value);
-    }
-
-    /** Los 10 con más puntaje; si empatan, primero el más nuevo. */
+    /** El TOP 10 que se eligió en el panel. */
     static List<Models.Title> top10(boolean series) {
         List<Models.Title> out = new ArrayList<>();
-        for (Models.Title t : titles) if (t.series == series) out.add(t);
-        final Map<String, Integer> s = scores;
+        for (Models.Title t : titles) if (t.series == series && t.top > 0) out.add(t);
         Collections.sort(out, new Comparator<Models.Title>() {
-            public int compare(Models.Title a, Models.Title b) {
-                Integer x = s.get(a.id), y = s.get(b.id);
-                return (y == null ? 0 : y) - (x == null ? 0 : x);
-            }
+            public int compare(Models.Title a, Models.Title b) { return a.top - b.top; }
         });
         return out.size() > 10 ? new ArrayList<>(out.subList(0, 10)) : out;
+    }
+
+    /** Lo agregado en las últimas dos semanas, del más nuevo al más viejo. */
+    static List<Models.Title> recent() {
+        SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.ROOT);
+        f.setTimeZone(TimeZone.getTimeZone("UTC"));
+        String limit = f.format(new Date(System.currentTimeMillis() - 14L * 24 * 60 * 60 * 1000));
+        List<Models.Title> out = new ArrayList<>();
+        // Supabase entrega las fechas en UTC, así que se pueden comparar como texto.
+        for (Models.Title t : titles) if (t.created.compareTo(limit) >= 0) out.add(t);
+        return out;
+    }
+
+    static List<Models.Title> ofPlatform(long id) {
+        List<Models.Title> out = new ArrayList<>();
+        for (Models.Title t : titles) if (t.platform == id) out.add(t);
+        return out;
     }
 
     static List<Models.Channel> channels(boolean sports) {

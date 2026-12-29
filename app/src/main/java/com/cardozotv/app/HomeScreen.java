@@ -139,11 +139,16 @@ final class HomeScreen extends Screen {
         }
         rails = new Rails(act, hero != null ? 818 : 18, 18, new Rails.Listener() {
             public void click(Rails.Row row, Card.Item item) {
-                if ("Continuar viendo".equals(row.title)) act.push(new PlayerScreen(act, item.title, item.episode));
+                if (item.platform != null) act.push(new PlatformScreen(act, HomeScreen.this, item.platform));
+                else if ("Continuar viendo".equals(row.title)) act.push(new PlayerScreen(act, item.title, item.episode));
                 else openDetail(item.title);
             }
 
             public void longClick(Rails.Row row, final Card.Item item) {
+                if (item.platform != null) {
+                    click(row, item);
+                    return;
+                }
                 if (!"Continuar viendo".equals(row.title)) {
                     openDetail(item.title);
                     return;
@@ -213,6 +218,32 @@ final class HomeScreen extends Screen {
         if (!items.isEmpty()) rows.add(new Rails.Row(name, items));
     }
 
+    /** Hasta seis tarjetas para elegir la plataforma. */
+    private static void addPlatforms(List<Rails.Row> rows) {
+        List<Card.Item> out = new ArrayList<>();
+        for (Models.Platform p : Repo.platforms) {
+            if (out.size() == 6) break;
+            Card.Item item = new Card.Item(null, null, p.image, null, -1);
+            item.platform = p;
+            item.height = 120;
+            out.add(item);
+        }
+        if (out.isEmpty()) return;
+        Rails.Row row = new Rails.Row("", out);
+        row.height = 170;
+        row.still = true;
+        rows.add(row);
+    }
+
+    private static void addTop(List<Rails.Row> rows, String name, List<Models.Title> titles) {
+        if (titles.isEmpty()) return;
+        List<Card.Item> out = items(titles);
+        for (int i = 0; i < out.size(); i++) out.get(i).rank = i + 1;
+        Rails.Row row = new Rails.Row(name, out);
+        row.step = 325;
+        rows.add(row);
+    }
+
     private static List<Card.Item> continueItems() {
         List<Card.Item> out = new ArrayList<>();
         for (Repo.Resume r : Repo.continueWatching()) {
@@ -235,14 +266,13 @@ final class HomeScreen extends Screen {
         if (rails == null) return;
         List<Rails.Row> rows = new ArrayList<>();
         if (tab == HOME) {
+            addPlatforms(rows);
             List<Models.Title> releases = new ArrayList<>();
             for (Models.Title t : Repo.titles) if (t.release) releases.add(t);
-            // El catálogo ya viene ordenado del más nuevo al más viejo.
-            List<Models.Title> recent = Repo.titles.subList(0, Math.min(20, Repo.titles.size()));
             add(rows, "Estrenos", items(releases));
-            add(rows, "Recién agregados", items(recent));
-            add(rows, "TOP 10 de películas", items(Repo.top10(false)));
-            add(rows, "TOP 10 de series", items(Repo.top10(true)));
+            addTop(rows, "TOP 10 mejores películas", Repo.top10(false));
+            add(rows, "Recién agregados", items(Repo.recent()));
+            addTop(rows, "TOP 10 mejores series", Repo.top10(true));
         } else if (tab == MOVIES) {
             addGenres(rows, false);
         } else if (tab == SERIES) {

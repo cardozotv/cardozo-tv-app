@@ -18,6 +18,10 @@ final class Rails extends FrameLayout {
         final String title;
         final List<Card.Item> items;
         int col;
+        /** Distancia entre tarjetas y alto total de la fila. */
+        float step = STEP;
+        int height = ROW;
+        boolean still; // las tarjetas no se desplazan (plataformas)
 
         Row(String title, List<Card.Item> items) {
             this.title = title;
@@ -52,6 +56,7 @@ final class Rails extends FrameLayout {
         this.listener = listener;
         setId(View.generateViewId());
         setDefaultFocusHighlight();
+        setClipChildren(false);
     }
 
     private void setDefaultFocusHighlight() {
@@ -87,18 +92,31 @@ final class Rails extends FrameLayout {
         render(false);
     }
 
+    /** Separación vertical entre el comienzo de la fila "from" y el de la fila "to". */
+    private float offset(int from, int to) {
+        float y = 0;
+        for (int i = from; i < to && i < rows.size(); i++) y += rows.get(i).height;
+        for (int i = to; i < from && i < rows.size(); i++) y -= rows.get(i).height;
+        return y;
+    }
+
+    private static int cardTop(Row row) { return row.title.length() > 0 ? 34 : 0; }
+
     private void render(boolean animate) {
         boolean focused = isFocused();
         Map<String, View> keep = new HashMap<>();
         float top = focused ? focusTop : restTop;
         int first = focused ? selected : 0;
+        // La fila sin título queda un poco más abajo al enfocarla, como en el diseño.
+        if (focused && first < rows.size() && rows.get(first).title.length() == 0) top += 21;
         for (int i = first; i < rows.size(); i++) {
-            float y = top + (i - first) * ROW;
+            float y = top + offset(first, i);
             if (y > 1080) break;
             Row row = rows.get(i);
             // Dónde estaba la fila antes, para que lo nuevo entre deslizándose.
-            float oldY = lastTop + (i - lastFirst) * ROW;
-            int oldCol = lastCols.containsKey(i) ? lastCols.get(i) : row.col;
+            float oldY = lastTop + offset(lastFirst, i);
+            int base = row.still ? 0 : row.col;
+            int oldCol = lastCols.containsKey(i) ? lastCols.get(i) : base;
             if (row.title.length() > 0) {
                 String key = "t" + i;
                 View t = views.get(key);
@@ -110,24 +128,25 @@ final class Rails extends FrameLayout {
                 move(t, LEFT, y, 1, animate);
                 keep.put(key, t);
             }
-            int from = Math.max(0, row.col - 1);
-            int to = Math.min(row.items.size(), row.col + 7);
+            int from = Math.max(0, base - 1);
+            int to = Math.min(row.items.size(), base + 8);
+            int cardHeight = row.items.isEmpty() ? Card.H : row.items.get(0).height;
             for (int j = from; j < to; j++) {
                 String key = i + ":" + j;
                 View v = views.get(key);
                 if (v == null) {
                     v = Ui.place(this, new Card(getContext(), row.items.get(j)), 0, 0, Card.W, 200);
                     v.setPivotX(Ui.u(Card.W / 2f));
-                    v.setPivotY(Ui.u(Card.H / 2f));
-                    start(v, LEFT + (j - (animate ? oldCol : row.col)) * STEP, (animate ? oldY : y) + 34, animate);
+                    v.setPivotY(Ui.u(cardHeight / 2f));
+                    start(v, LEFT + (j - (animate ? oldCol : base)) * row.step, (animate ? oldY : y) + cardTop(row), animate);
                 }
                 boolean on = focused && i == selected && j == row.col;
-                move(v, LEFT + (j - row.col) * STEP, y + 34, on ? 1.07f : 1, animate);
+                move(v, LEFT + (j - base) * row.step, y + cardTop(row), on ? 1.07f : 1, animate);
                 ((Card) v).focus(on);
                 if (on) v.bringToFront();
                 keep.put(key, v);
             }
-            lastCols.put(i, row.col);
+            lastCols.put(i, base);
         }
         for (Map.Entry<String, View> e : views.entrySet()) {
             if (!keep.containsKey(e.getKey())) leave(e.getKey(), e.getValue(), top, first, animate);
@@ -166,8 +185,10 @@ final class Rails extends FrameLayout {
         boolean title = key.startsWith("t");
         int colon = key.indexOf(':');
         int i = Integer.parseInt(title ? key.substring(1) : key.substring(0, colon));
-        float y = top + (i - first) * ROW + (title ? 0 : 34);
-        float x = title ? LEFT : LEFT + (Integer.parseInt(key.substring(colon + 1)) - rows.get(i).col) * STEP;
+        Row row = rows.get(i);
+        float y = top + offset(first, i) + (title ? 0 : cardTop(row));
+        float x = title ? LEFT : LEFT + (Integer.parseInt(key.substring(colon + 1))
+                - (row.still ? 0 : row.col)) * row.step;
         Anim.to(v, Ui.u(x), Ui.u(y), 1, 0, TIME, new Runnable() {
             public void run() { removeView(v); }
         });

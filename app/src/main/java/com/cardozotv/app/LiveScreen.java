@@ -12,7 +12,9 @@ import androidx.media3.common.MimeTypes;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.common.VideoSize;
+import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 
 /** Reproductor de canales en vivo: nombre del canal y barra completa (solo decorativa). */
 final class LiveScreen extends Screen {
@@ -116,7 +118,12 @@ final class LiveScreen extends Screen {
     }
 
     private void open() {
-        final ExoPlayer p = new ExoPlayer.Builder(act).build();
+        // Permite enlaces http y https, también si uno redirige al otro.
+        DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
+                .setAllowCrossProtocolRedirects(true);
+        final ExoPlayer p = new ExoPlayer.Builder(act)
+                .setMediaSourceFactory(new DefaultMediaSourceFactory(http))
+                .build();
         player = p;
         p.setVideoSurfaceView(surface);
         p.addListener(new Player.Listener() {
