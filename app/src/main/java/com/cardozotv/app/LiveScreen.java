@@ -27,6 +27,7 @@ final class LiveScreen extends Screen {
     private final Ui.Button retry;
     private ExoPlayer player;
     private boolean failed;
+    private boolean direct; // señal que no es HLS (video continuo)
     private int attempts;
 
     private final Runnable hide = new Runnable() {
@@ -120,18 +121,7 @@ final class LiveScreen extends Screen {
     private void open() {
         // Permite enlaces http y https, también si uno redirige al otro.
         DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
-        .setAllowCrossProtocolRedirects(true);
-
-if ("telefe.argtelemax.workers.dev".equals(
-        android.net.Uri.parse(channel.video).getHost())) {
-
-    java.util.Map<String, String> headers =
-            new java.util.HashMap<>();
-
-    headers.put("Referer", "https://mitelefe.com/");
-
-    http.setDefaultRequestProperties(headers);
-}
+                .setAllowCrossProtocolRedirects(true);
         final ExoPlayer p = new ExoPlayer.Builder(act)
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(http))
                 .build();
@@ -153,6 +143,13 @@ if ("telefe.argtelemax.workers.dev".equals(
                     p.prepare();
                     return;
                 }
+                // El enlace no era una lista HLS: se prueba como video continuo.
+                if (!direct && error.errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED) {
+                    direct = true;
+                    release();
+                    open();
+                    return;
+                }
                 errorText.setText("No se pudo ver el canal. Revisá la conexión o el enlace.\n("
                         + error.getErrorCodeName() + ")");
                 lost();
@@ -164,7 +161,7 @@ if ("telefe.argtelemax.workers.dev".equals(
                 }
             }
         });
-        p.setMediaItem(item(channel.video));
+        p.setMediaItem(direct ? MediaItem.fromUri(channel.video) : item(channel.video));
         p.setPlayWhenReady(true);
         p.prepare();
         act.restartIdle();
