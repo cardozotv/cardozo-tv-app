@@ -121,7 +121,18 @@ final class LiveScreen extends Screen {
     private void open() {
         // Permite enlaces http y https, también si uno redirige al otro.
         DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
-                .setAllowCrossProtocolRedirects(true);
+        .setAllowCrossProtocolRedirects(true);
+
+if ("telefe.argtelemax.workers.dev".equals(
+        android.net.Uri.parse(channel.video).getHost())) {
+
+    java.util.Map<String, String> headers =
+            new java.util.HashMap<>();
+
+    headers.put("Referer", "https://mitelefe.com/");
+
+    http.setDefaultRequestProperties(headers);
+}
         final ExoPlayer p = new ExoPlayer.Builder(act)
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(http))
                 .build();
