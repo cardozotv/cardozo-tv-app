@@ -1,13 +1,21 @@
 package com.cardozotv.app;
 
 import android.graphics.Paint;
+import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
+import android.view.TextureView;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
+import androidx.media3.common.VideoSize;
+import androidx.media3.exoplayer.ExoPlayer;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -20,18 +28,32 @@ final class DetailScreen extends Screen {
     private Rails rails;
     private final List<Ui.Button> seasonButtons = new ArrayList<>();
     private int season;
+    private Trailer trailer;
+    private FrameLayout trailerBox;
+    private View trailerBorder;
+    /** Dónde va el tráiler, para seguirlo al pasar a pantalla completa y al volver. */
+    long trailerPosition;
+    boolean trailerDone;
+    private boolean resumeTrailer;
 
     DetailScreen(final MainActivity act, HomeScreen home, Models.Title t) {
         super(act);
         this.home = home;
         this.title = t;
 
-        ImageView image = new ImageView(act);
-        image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        image.setBackground(Ui.box(0xff1c1c1c, 48, 0, 0));
-        Ui.round(image, 48);
-        Images.into(image, t.bannerImage(), Ui.u(640));
-        Ui.place(root, image, 116, 116, 640, 360);
+        if (t.background.length() > 0) {
+            ImageView background = new ImageView(act);
+            background.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            Images.into(background, t.background, Ui.u(1920));
+            root.addView(background, new FrameLayout.LayoutParams(-1, -1));
+            // Oscurece el fondo para que el texto y las tarjetas se lean bien.
+            View shade = new View(act);
+            shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{0x99000000, 0xb3000000, 0xf2000000}));
+            root.addView(shade, new FrameLayout.LayoutParams(-1, -1));
+        }
+
+        buildPicture();
 
         LinearLayout info = new LinearLayout(act);
         info.setOrientation(LinearLayout.VERTICAL);
@@ -133,6 +155,150 @@ final class DetailScreen extends Screen {
 
         if (t.series) buildSeries();
         else buildRelated();
+
+        if (t.trailer.length() > 0) {
+            // Izquierda desde "Reproducir" lleva al tráiler; derecha vuelve.
+            play.setId(View.generateViewId());
+            play.setNextFocusLeftId(trailerBox.getId());
+            trailerBox.setNextFocusRightId(play.getId());
+            trailerBox.setNextFocusUpId(trailerBox.getId());
+            trailerBox.setNextFocusLeftId(trailerBox.getId());
+        }
+    }
+
+    /** La imagen del contenido y, si tiene, el tráiler reproduciéndose en su lugar. */
+    private void buildPicture() {
+        trailerBox = new FrameLayout(act);
+        trailerBox.setBackground(Ui.box(Ui.BLACK, 48, 0, 0));
+        Ui.round(trailerBox, 48);
+        Ui.place(root, trailerBox, 116, 116, 640, 360);
+
+        final ImageView image = new ImageView(act);
+        image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        image.setBackgroundColor(0xff1c1c1c);
+        Images.into(image, title.bannerImage(), Ui.u(640));
+
+        if (title.trailer.length() == 0) {
+            trailerBox.addView(image, new FrameLayout.LayoutParams(-1, -1));
+            return;
+        }
+        PlayerScreen.VideoBox video = new PlayerScreen.VideoBox(act);
+        TextureView texture = new TextureView(act);
+        video.addView(texture, new FrameLayout.LayoutParams(-1, -1));
+        trailerBox.addView(video, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+        trailerBox.addView(image, new FrameLayout.LayoutParams(-1, -1));
+        trailer = new Trailer(act, texture, video, image);
+
+        trailerBorder = Ui.place(root, new View(act), 116, 116, 640, 360);
+        trailerBox.setId(View.generateViewId());
+        trailerBox.setFocusable(true);
+        trailerBox.setClickable(true);
+        trailerBox.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            public void onFocusChange(View v, boolean focused) {
+                trailerBorder.setBackground(focused ? Ui.box(0, 48, Ui.ORANGE, 6) : null);
+            }
+        });
+        trailerBox.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                trailer.release();
+                trailerPosition = trailerDone ? 0 : trailerPosition;
+                trailerDone = false;
+                resumeTrailer = true;
+                act.push(new TrailerScreen(act, DetailScreen.this, title));
+            }
+        });
+    }
+
+    private final Runnable startTrailer = new Runnable() {
+        public void run() {
+            if (alive && act.top() == DetailScreen.this && !trailerDone) trailer.start();
+        }
+    };
+
+    /** Guarda dónde iba y apaga el tráiler. */
+    private void stopTrailer() {
+        if (trailer == null) return;
+        Bg.main.removeCallbacks(startTrailer);
+        trailer.release();
+    }
+
+    /** Reproductor chico del tráiler. Si falla, queda la imagen. */
+    private final class Trailer {
+        private final TextureView texture;
+        private final PlayerScreen.VideoBox video;
+        private final View image;
+        private ExoPlayer player;
+
+        Trailer(MainActivity act, TextureView texture, PlayerScreen.VideoBox video, View image) {
+            this.texture = texture;
+            this.video = video;
+            this.image = image;
+        }
+
+        void start() {
+            release();
+            final ExoPlayer p = TrailerScreen.newPlayer(act);
+            player = p;
+            p.setVideoTextureView(texture);
+            p.addListener(new Player.Listener() {
+                @Override public void onRenderedFirstFrame() {
+                    if (player == p) image.setVisibility(View.INVISIBLE);
+                }
+
+                @Override public void onVideoSizeChanged(VideoSize size) {
+                    if (player == p && size.height > 0) {
+                        video.ratio(size.width * size.pixelWidthHeightRatio / size.height);
+                    }
+                }
+
+                @Override public void onPlaybackStateChanged(int state) {
+                    if (player != p || state != Player.STATE_ENDED) return;
+                    trailerDone = true;
+                    release();
+                    act.restartIdle();
+                }
+
+                @Override public void onPlayerError(PlaybackException error) {
+                    if (player == p) release();
+                }
+            });
+            p.setMediaItem(MediaItem.fromUri(title.trailer));
+            p.seekTo(trailerPosition);
+            p.setPlayWhenReady(true);
+            p.prepare();
+        }
+
+        boolean playing() { return player != null; }
+
+        void release() {
+            image.setVisibility(View.VISIBLE);
+            if (player == null) return;
+            ExoPlayer old = player;
+            player = null;
+            trailerPosition = trailerDone ? 0 : Math.max(0, old.getCurrentPosition());
+            old.release();
+        }
+    }
+
+    @Override boolean playing() { return trailer != null && trailer.playing(); }
+
+    @Override void covered() {
+        stopTrailer();
+    }
+
+    @Override void stop() {
+        // Si salen de la app con el tráiler andando, al volver sigue.
+        resumeTrailer = playing();
+        stopTrailer();
+    }
+
+    @Override void start() {
+        if (resumeTrailer && alive) Bg.main.post(startTrailer);
+    }
+
+    @Override void destroy() {
+        stopTrailer();
+        super.destroy();
     }
 
     private LinearLayout row(LinearLayout parent, float top) {
@@ -199,6 +365,7 @@ final class DetailScreen extends Screen {
 
     private void down(int id) {
         for (Ui.Button b : new Ui.Button[]{play, add, like, dislike}) b.setNextFocusDownId(id);
+        if (trailerBox != null) trailerBox.setNextFocusDownId(id);
     }
 
     private void buildSeries() {
@@ -273,6 +440,11 @@ final class DetailScreen extends Screen {
         if (returning && !seasonButtons.isEmpty()) episodes();
         if (!returning || root.findFocus() == null) {
             if (!play.requestFocus()) add.requestFocus();
+        }
+        // Arranca solo al entrar; al volver, solo si venía de verlo en pantalla completa.
+        if (trailer != null && (!returning || resumeTrailer)) {
+            resumeTrailer = false;
+            Bg.main.postDelayed(startTrailer, 500);
         }
     }
 }

@@ -30,6 +30,9 @@ abstract class Screen {
     /** true mientras se reproduce un video (no aparece el reposo). */
     boolean playing() { return false; }
 
+    /** Se llama cuando otra pantalla se abre encima. */
+    void covered() { }
+
     void stop() { }
 
     void start() { }

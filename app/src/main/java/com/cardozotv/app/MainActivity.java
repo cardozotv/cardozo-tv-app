@@ -60,7 +60,10 @@ public class MainActivity extends Activity {
         if (old != null) old.savedFocus = old.root.findFocus();
         stack.add(s);
         root.addView(s.root, new FrameLayout.LayoutParams(-1, -1));
-        if (old != null) block(old);
+        if (old != null) {
+            old.covered();
+            block(old);
+        }
         s.show(false);
         final Runnable hideOld = new Runnable() {
             public void run() {

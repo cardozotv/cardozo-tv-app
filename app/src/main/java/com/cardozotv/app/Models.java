@@ -65,7 +65,7 @@ final class Models {
     }
 
     static final class Title {
-        final String id, title, synopsis, age, video, card, banner, created;
+        final String id, title, synopsis, age, video, card, banner, created, trailer, background;
         final long platform;
         final int top; // puesto en el TOP 10; 0 = no está
         final boolean series, featured, release;
@@ -88,6 +88,8 @@ final class Models {
             minutes = o.optInt("duration_minutes", 0);
             credits = o.optInt("credits_start_seconds", 0);
             created = str(o, "created_at");
+            trailer = str(o, "trailer_url");
+            background = str(o, "background_url");
             platform = o.optLong("platform_id", 0);
             top = o.optInt("top_position", 0);
             featuredOrder = o.optInt("featured_order", 999);
